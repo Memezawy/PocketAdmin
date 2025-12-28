@@ -1,0 +1,23 @@
+services:
+  dummy-service-1:
+    image: alpine:3.19
+    container_name: dummy-service-1
+    command: sh -c "while true; do echo '[$(date)] dummy1 alive'; sleep 2; done"
+    restart: always
+
+  dummy-service-2:
+    image: busybox
+    container_name: dummy-service-2
+    command: sh -c "while true; do dd if=/dev/zero of=/dev/null bs=1M count=50; sleep 2; done"
+    restart: always
+
+  dummy-nginx:
+    image: nginx:latest
+    container_name: dummy-nginx
+    restart: always
+
+  cpu-stress:
+    image: progrium/stress
+    container_name: cpu-stress
+    command: ["--cpu", "2", "--timeout", "60"]
+    restart: always
