@@ -28,12 +28,18 @@ The **PocketAdmin Agent** is a lightweight, high-performance monitoring and cont
   - `BytesToMB()` - Convert bytes to megabytes
   - `BytesToGB()` - Convert bytes to gigabytes
   - `SecondsToMinutes()` - Convert seconds to minutes and seconds
+- **HTTP API Server** (`internal/api/`)
+  - REST API endpoints with JSON responses
+  - Health check endpoint (`GET /api/v1/health`)
+  - Metrics endpoint (`GET /api/v1/metrics`)
+  - Command endpoint (`POST /api/v1/command`)
+  - Graceful server shutdown support
+  - Configurable timeouts (read, write, idle)
 - **Main Entry Point** (`cmd/agent/main.go`)
   - Collector initialization and background updates
   - Real-time stats display in console
 
 ### In Progress / Planned 🚧
-- HTTP API server and REST endpoints
 - WebSocket support for log streaming
 - Cryptographic signature verification (`internal/auth/`)
 - Docker container management
@@ -51,7 +57,7 @@ The agent follows the standard Go project layout to ensure modularity and comple
 agent/
 ├── cmd/agent/          # Entry point (main.go) ✅
 ├── internal/
-│   ├── api/            # HTTP Handlers & Middleware 🚧
+│   ├── api/            # HTTP Handlers & Middleware ✅
 │   ├── auth/           # Cryptographic Signature Verification 🚧
 │   ├── system/         # Metric collection (CPU, RAM, Disk, Uptime) ✅
 │   ├── utils/          # Utility functions (conversions) ✅
@@ -91,23 +97,30 @@ For every request, the Agent will expect a signature header. The signature will 
 
 ### 2. Build & Run
 
-Currently, the agent runs as a console application that displays system metrics:
+The agent runs as a console application that displays system metrics and serves an HTTP API:
 
 ```bash
 # Build the static binary
 go build -o pocket-admin-agent ./cmd/agent/main.go
 
-# Run the agent (displays real-time stats in console)
+# Run the agent (displays real-time stats in console and starts API server)
 ./pocket-admin-agent
 ```
 
 **Current Output:**
-The agent will continuously display:
-- Timestamp
-- CPU Usage percentage
-- Memory usage (used/total in MB with percentage)
-- Disk usage (free/total in GB with percentage)
-- System uptime (minutes and seconds)
+The agent will:
+- Start an HTTP API server (default port: `8080`)
+- Continuously display system metrics in the console:
+  - Timestamp
+  - CPU Usage percentage
+  - Memory usage (used/total in MB with percentage)
+  - Disk usage (free/total in GB with percentage)
+  - System uptime (minutes and seconds)
+
+**API Access:**
+- Health check: `GET http://localhost:8080/api/v1/health`
+- System metrics: `GET http://localhost:8080/api/v1/metrics`
+- Command execution (dummy): `POST http://localhost:8080/api/v1/command`
 
 Press `Ctrl+C` to stop.
 
@@ -126,19 +139,23 @@ cp configs/config.example.yml configs/config.yml
 
 ---
 
-## 📡 API Endpoints (Planned)
+## 📡 API Endpoints
 
-The following REST API endpoints are planned for future implementation:
+The following REST API endpoints are available:
 
 | Endpoint | Method | Role | Description | Status |
 | --- | --- | --- | --- | --- |
-| `/api/v1/stats` | `GET` | Telemetry | Returns CPU, RAM, and Disk usage. | 🚧 Planned |
+| `/api/v1/health` | `GET` | Telemetry | Returns agent health status and current time. | ✅ Implemented |
+| `/api/v1/metrics` | `GET` | Telemetry | Returns CPU, RAM, Disk usage, and system uptime. | ✅ Implemented |
+| `/api/v1/command` | `POST` | Admin | Receives commands for execution (currently logs and acknowledges). | 🚧 Planned |
 | `/api/v1/logs/stream` | `WS` | Telemetry | WebSocket for real-time log tailing. | 🚧 Planned |
 | `/api/v1/docker/list` | `GET` | Telemetry | Lists all running containers. | 🚧 Planned |
 | `/api/v1/docker/ctrl` | `POST` | Admin | Start, Stop, or Restart a container. | 🚧 Planned |
 | `/api/v1/alerts/poll` | `GET` | Telemetry | Long Polling endpoint for real-time alerts. | 🚧 Planned |
 
-**Note:** Currently, system metrics are available via the `system.Collector` struct and can be accessed programmatically. The HTTP API layer is the next development milestone.
+**API Documentation:** See `API_documentation.md` for detailed endpoint documentation, request/response formats, and examples.
+
+**Note:** All endpoints return JSON responses. The API server includes configurable timeouts (10s read, 10s write, 30s idle) for protection.
 
 ---
 
@@ -169,8 +186,8 @@ fmt.Printf("CPU: %.2f%%\n", stats.CPUUsagePercent)
 
 ### Next Steps
 
-1. **HTTP Server** - Implement REST API endpoints using the existing `system.Collector`
-2. **Authentication** - Add cryptographic signature verification (`internal/auth/verifier.go`)
+1. **Authentication** - Add cryptographic signature verification (`internal/auth/verifier.go`)
+2. **Command Execution** - Implement actual command execution logic for the `/api/v1/command` endpoint
 3. **Docker Integration** - Add container management capabilities
 4. **Log Streaming** - Implement WebSocket-based log tailing
 5. **Configuration** - Add YAML configuration file support

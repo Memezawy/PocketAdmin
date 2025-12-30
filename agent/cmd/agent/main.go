@@ -1,31 +1,58 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
+	"pocketadmin/agent/internal/api"
 	"pocketadmin/agent/internal/system"
-	"pocketadmin/agent/internal/utils"
 )
 
 func main() {
-		// 1. Create a new collector
-		collector := system.NewCollector()
+	// 1. Create a new collector
+	collector := system.NewCollector()
 
-		// 2. Start background updates every 3 seconds
-		collector.Start()
-	
-		// 3. Periodically print the latest stats
-		for {
-			stats := collector.GetStats()
-	
-			fmt.Printf("Timestamp: %d\n", stats.TimestampUnix)
-			fmt.Printf("CPU Usage: %.2f%%\n", stats.CPUUsagePercent)
-			fmt.Printf("Memory: %.2f / %.2f MB (%.2f%%)\n", utils.BytesToMB(stats.MemoryUsedBytes), utils.BytesToMB(stats.MemoryTotalBytes), stats.MemoryUsagePercent)
-			fmt.Printf("Disk: %.2f free / %.2f total (%.2f%%)\n", utils.BytesToGB(stats.DiskFreeBytes), utils.BytesToGB(stats.DiskTotalBytes), stats.DiskUsagePercent)
-			uptimeMins, uptimeSeconds :=  utils.SecondsToMinutes(stats.SystemUptimeSecs)
-			fmt.Printf("Uptime: %d Mins and %d Seconds\n", uptimeMins, uptimeSeconds)
-			fmt.Println("-------------------------------------------------")
-	
-			time.Sleep(1 * time.Second) // adjust how often you want to print
+	// 2. Start background updates every 3 seconds
+	collector.Start()
+
+	server := api.NewServer(":8080", collector)
+
+	fmt.Println("PocketAdmin agent listening on :8080")
+
+	// Channel to receive server errors
+	serverErr := make(chan error, 1)
+
+	// Run server in its own goroutine
+	go func() {
+		if err := server.Start(); err != nil {
+			serverErr <- err
 		}
+	}()
+
+	// Channel to listen for interrupt signals (Ctrl+C, SIGTERM)
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
+
+	
+	// Wait for either server error or shutdown signal
+	select {
+	case err := <-serverErr:
+		fmt.Printf("Server error: %v\n", err)
+	case sig := <-quit:
+		fmt.Printf("\nReceived signal: %v. Shutting down gracefully...\n", sig)
+		
+		// Create context with timeout for graceful shutdown
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		
+		if err := server.Shutdown(ctx); err != nil {
+			fmt.Printf("[Main Worker] Error during shutdown: %v\n", err)
+		} else {
+			fmt.Println("[Main Worker] Server shut down successfully")
+		}
+	}
+	fmt.Println("[Main Worker] PocketAdmin agent stopped")
 }
